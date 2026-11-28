@@ -7,6 +7,7 @@ type Settings struct {
 	FocusDelaySec      int    `json:"focus_delay_sec"`
 	PreserveFormatting bool   `json:"preserve_formatting"`
 	SmartIndent        bool   `json:"smart_indent"`
+	SmartBrackets      bool   `json:"smart_brackets"`
 	PasteMode          bool   `json:"paste_mode"`
 	JitterMode         bool   `json:"jitter_mode"`
 	JitterLevel        int    `json:"jitter_level"` // 1=Low (25%), 2=Medium (50%), 3=High (80%), 4=Erratic / Thinking Pauses (120%)
@@ -22,6 +23,7 @@ type WSMessage struct {
 	FocusDelaySec      int       `json:"focus_delay_sec,omitempty"`
 	PreserveFormatting *bool     `json:"preserve_formatting,omitempty"`
 	SmartIndent        *bool     `json:"smart_indent,omitempty"`
+	SmartBrackets      *bool     `json:"smart_brackets,omitempty"`
 	PasteMode          *bool     `json:"paste_mode,omitempty"`
 	JitterMode         *bool     `json:"jitter_mode,omitempty"`
 	JitterLevel        int       `json:"jitter_level,omitempty"`

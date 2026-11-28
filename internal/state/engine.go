@@ -61,6 +61,7 @@ func NewEngine(broadcaster func(msg WSMessage)) *Engine {
 			FocusDelaySec:      3,
 			PreserveFormatting: true,
 			SmartIndent:        true,
+			SmartBrackets:      false,
 			PasteMode:          false,
 			JitterMode:         false,
 			JitterLevel:        2, // Medium
@@ -97,6 +98,9 @@ func (e *Engine) UpdateSettings(msg WSMessage, senderIP string) {
 	if msg.SmartIndent != nil {
 		e.settings.SmartIndent = *msg.SmartIndent
 	}
+	if msg.SmartBrackets != nil {
+		e.settings.SmartBrackets = *msg.SmartBrackets
+	}
 	if msg.PasteMode != nil {
 		e.settings.PasteMode = *msg.PasteMode
 	}
@@ -124,6 +128,7 @@ func (e *Engine) UpdateSettings(msg WSMessage, senderIP string) {
 		FocusDelaySec:      snapshot.FocusDelaySec,
 		PreserveFormatting: &snapshot.PreserveFormatting,
 		SmartIndent:        &snapshot.SmartIndent,
+		SmartBrackets:      &snapshot.SmartBrackets,
 		PasteMode:          &snapshot.PasteMode,
 		JitterMode:         &snapshot.JitterMode,
 		JitterLevel:        snapshot.JitterLevel,
@@ -165,6 +170,9 @@ func (e *Engine) StartPunch(msg WSMessage, senderIP string) error {
 	}
 	if msg.SmartIndent != nil {
 		e.settings.SmartIndent = *msg.SmartIndent
+	}
+	if msg.SmartBrackets != nil {
+		e.settings.SmartBrackets = *msg.SmartBrackets
 	}
 	if msg.PasteMode != nil {
 		e.settings.PasteMode = *msg.PasteMode
@@ -229,6 +237,9 @@ func (e *Engine) runPunch(ctx context.Context, cfg Settings, senderIP string) {
 	if cfg.SmartIndent {
 		modes = append(modes, "SMART_INDENT")
 	}
+	if cfg.SmartBrackets {
+		modes = append(modes, "SMART_BRACKETS")
+	}
 	if cfg.JitterMode {
 		levelDesc := "MED"
 		switch cfg.JitterLevel {
@@ -252,8 +263,8 @@ func (e *Engine) runPunch(ctx context.Context, cfg Settings, senderIP string) {
 	}
 	log.Printf("⌨️  Typing %d chars at %d WPM (base delay %dms)%s", totalRunes, cfg.WPM, baseDelayMs, modesStr)
 
-	// Smart IDE Auto-Indent Mode
-	if cfg.SmartIndent && cfg.PreserveFormatting {
+	// Smart IDE Auto-Indent / Smart Brackets Mode
+	if (cfg.SmartIndent || cfg.SmartBrackets) && cfg.PreserveFormatting {
 		e.typeSmartIndent(ctx, cfg, baseDelayMs, totalRunes)
 	} else {
 		e.typeNormal(ctx, cfg, baseDelayMs, totalRunes)
@@ -265,6 +276,10 @@ func (e *Engine) typeSmartIndent(ctx context.Context, cfg Settings, baseDelayMs,
 	curIDEIndent := 0
 	const tabSize = 4
 	typedRunes := 0
+	var tracker *ideBracketTracker
+	if cfg.SmartBrackets {
+		tracker = newIDEBracketTracker()
+	}
 
 	for lineIdx, line := range lines {
 		select {
@@ -291,6 +306,7 @@ func (e *Engine) typeSmartIndent(ctx context.Context, cfg Settings, baseDelayMs,
 			}
 		}
 
+		consumeRunes := 0
 		if lineIdx == 0 {
 			if len(leadingWS) > 0 {
 				for _, wsChar := range leadingWS {
@@ -304,46 +320,96 @@ func (e *Engine) typeSmartIndent(ctx context.Context, cfg Settings, baseDelayMs,
 				typedRunes += len([]rune(leadingWS))
 			}
 		} else {
-			_ = e.simulator.PressEnter()
-			typedRunes++
-
-			// Wait for IDE auto-indent calculation
-			time.Sleep(35 * time.Millisecond)
-
-			prevLine := lines[lineIdx-1]
-			cleanPrev := strings.TrimRight(strings.Split(strings.Split(prevLine, "#")[0], "//")[0], " \t")
-			if strings.HasSuffix(cleanPrev, ":") || strings.HasSuffix(cleanPrev, "{") {
-				curIDEIndent += tabSize
-			}
-
-			if len(strippedLine) > 0 {
-				if targetIndent < curIDEIndent {
-					dedents := (curIDEIndent - targetIndent) / tabSize
-					remSpaces := (curIDEIndent - targetIndent) % tabSize
-					for i := 0; i < dedents; i++ {
-						time.Sleep(25 * time.Millisecond)
-						_ = e.simulator.PressBackspace()
-					}
-					for i := 0; i < remSpaces; i++ {
+			jumped := false
+			if tracker != nil {
+				if n, ideIndent, ok := tracker.canJumpToSplitLine(strippedLine); ok {
+					jumped = true
+					consumeRunes = n
+					_ = e.simulator.PressDown()
+					time.Sleep(15 * time.Millisecond)
+					if cfg.SmartIndent && ideIndent > targetIndent {
+						_ = e.simulator.PressHome()
 						time.Sleep(15 * time.Millisecond)
-						_ = e.simulator.PressBackspace()
+						dedents := (ideIndent - targetIndent) / tabSize
+						remSpaces := (ideIndent - targetIndent) % tabSize
+						for i := 0; i < dedents; i++ {
+							time.Sleep(20 * time.Millisecond)
+							_ = e.simulator.PressBackspace()
+						}
+						for i := 0; i < remSpaces; i++ {
+							time.Sleep(15 * time.Millisecond)
+							_ = e.simulator.PressBackspace()
+						}
+						curIDEIndent = targetIndent
+					} else {
+						curIDEIndent = ideIndent
 					}
-					curIDEIndent = targetIndent
-				} else if targetIndent > curIDEIndent {
-					extra := targetIndent - curIDEIndent
-					for i := 0; i < extra; i++ {
-						_ = e.simulator.WriteRune(' ')
-					}
-					curIDEIndent = targetIndent
+					_ = e.simulator.PressEnd()
+					time.Sleep(15 * time.Millisecond)
+					typedRunes += 1 + len([]rune(leadingWS)) + consumeRunes
+					e.broadcaster(WSMessage{Type: "progress", Current: min(totalRunes, typedRunes), Total: totalRunes})
 				}
 			}
 
-			typedRunes += len([]rune(leadingWS))
-			e.broadcaster(WSMessage{Type: "progress", Current: min(totalRunes, typedRunes), Total: totalRunes})
+			if !jumped {
+				_ = e.simulator.PressEnter()
+				typedRunes++
+				if tracker != nil {
+					tracker.onEnterPressed()
+				}
+
+				if cfg.SmartIndent {
+					// Wait for IDE auto-indent calculation
+					time.Sleep(35 * time.Millisecond)
+
+					prevLine := lines[lineIdx-1]
+					cleanPrev := strings.TrimRight(strings.Split(strings.Split(prevLine, "#")[0], "//")[0], " \t")
+					if strings.HasSuffix(cleanPrev, ":") || strings.HasSuffix(cleanPrev, "{") {
+						curIDEIndent += tabSize
+					}
+
+					if len(strippedLine) > 0 {
+						if targetIndent < curIDEIndent {
+							dedents := (curIDEIndent - targetIndent) / tabSize
+							remSpaces := (curIDEIndent - targetIndent) % tabSize
+							for i := 0; i < dedents; i++ {
+								time.Sleep(25 * time.Millisecond)
+								_ = e.simulator.PressBackspace()
+							}
+							for i := 0; i < remSpaces; i++ {
+								time.Sleep(15 * time.Millisecond)
+								_ = e.simulator.PressBackspace()
+							}
+							curIDEIndent = targetIndent
+						} else if targetIndent > curIDEIndent {
+							extra := targetIndent - curIDEIndent
+							for i := 0; i < extra; i++ {
+								_ = e.simulator.WriteRune(' ')
+							}
+							curIDEIndent = targetIndent
+						}
+					}
+				} else if len(leadingWS) > 0 {
+					for _, wsChar := range leadingWS {
+						if wsChar == '\t' {
+							_ = e.simulator.PressTab()
+						} else {
+							_ = e.simulator.WriteRune(wsChar)
+						}
+					}
+				}
+
+				typedRunes += len([]rune(leadingWS))
+				e.broadcaster(WSMessage{Type: "progress", Current: min(totalRunes, typedRunes), Total: totalRunes})
+			}
 		}
 
 		// Type characters in the line
-		for _, ch := range strippedLine {
+		if tracker != nil {
+			tracker.curLineIndent = curIDEIndent
+		}
+		lineRunes := []rune(strippedLine)
+		for idx := consumeRunes; idx < len(lineRunes); idx++ {
 			select {
 			case <-ctx.Done():
 				e.broadcaster(WSMessage{Type: "stopped"})
@@ -357,7 +423,18 @@ func (e *Engine) typeSmartIndent(ctx context.Context, cfg Settings, baseDelayMs,
 				return
 			}
 
-			e.typeSingleRune(ch, cfg.OopsMode, cfg.ErrorRate)
+			ch := lineRunes[idx]
+			var nextRune rune
+			if idx+1 < len(lineRunes) {
+				nextRune = lineRunes[idx+1]
+			}
+
+			if tracker != nil && tracker.handleRune(ch, nextRune) == actionSkipRight {
+				_ = e.simulator.PressRight()
+				time.Sleep(10 * time.Millisecond)
+			} else {
+				e.typeSingleRune(ch, cfg.OopsMode, cfg.ErrorRate)
+			}
 
 			typedRunes++
 			if typedRunes%5 == 0 || typedRunes == totalRunes {

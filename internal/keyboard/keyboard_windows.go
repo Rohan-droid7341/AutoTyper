@@ -38,6 +38,10 @@ const (
 	vkTab     = 0x09
 	vkReturn  = 0x0D
 	vkControl = 0x11
+	vkEnd     = 0x23
+	vkHome    = 0x24
+	vkRight   = 0x27
+	vkDown    = 0x28
 	vkV       = 0x56
 
 	smCxScreen = 0
@@ -146,46 +150,50 @@ func (w *windowsSimulator) WriteRune(r rune) error {
 	return sendInputs(inputs)
 }
 
-func (w *windowsSimulator) PressEnter() error {
+func (w *windowsSimulator) pressKey(vk uint16, extended bool) error {
+	var downFlags uint32
+	if extended {
+		downFlags = keyeventfExtendedKey
+	}
 	inputs := []inputStruct{
 		{
 			inputType: inputKeyboard,
-			ki:        keybdInput{wVk: vkReturn},
+			ki:        keybdInput{wVk: vk, dwFlags: downFlags},
 		},
 		{
 			inputType: inputKeyboard,
-			ki:        keybdInput{wVk: vkReturn, dwFlags: keyeventfKeyUp},
+			ki:        keybdInput{wVk: vk, dwFlags: downFlags | keyeventfKeyUp},
 		},
 	}
 	return sendInputs(inputs)
+}
+
+func (w *windowsSimulator) PressEnter() error {
+	return w.pressKey(vkReturn, false)
 }
 
 func (w *windowsSimulator) PressTab() error {
-	inputs := []inputStruct{
-		{
-			inputType: inputKeyboard,
-			ki:        keybdInput{wVk: vkTab},
-		},
-		{
-			inputType: inputKeyboard,
-			ki:        keybdInput{wVk: vkTab, dwFlags: keyeventfKeyUp},
-		},
-	}
-	return sendInputs(inputs)
+	return w.pressKey(vkTab, false)
 }
 
 func (w *windowsSimulator) PressBackspace() error {
-	inputs := []inputStruct{
-		{
-			inputType: inputKeyboard,
-			ki:        keybdInput{wVk: vkBack},
-		},
-		{
-			inputType: inputKeyboard,
-			ki:        keybdInput{wVk: vkBack, dwFlags: keyeventfKeyUp},
-		},
-	}
-	return sendInputs(inputs)
+	return w.pressKey(vkBack, false)
+}
+
+func (w *windowsSimulator) PressRight() error {
+	return w.pressKey(vkRight, true)
+}
+
+func (w *windowsSimulator) PressDown() error {
+	return w.pressKey(vkDown, true)
+}
+
+func (w *windowsSimulator) PressHome() error {
+	return w.pressKey(vkHome, true)
+}
+
+func (w *windowsSimulator) PressEnd() error {
+	return w.pressKey(vkEnd, true)
 }
 
 func (w *windowsSimulator) PasteText(text string) error {

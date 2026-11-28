@@ -1,4 +1,4 @@
-//go:build !windows
+//go:build !windows && !darwin
 
 package keyboard
 
@@ -25,6 +25,22 @@ func (d *dummySimulator) PressTab() error {
 }
 
 func (d *dummySimulator) PressBackspace() error {
+	return nil
+}
+
+func (d *dummySimulator) PressRight() error {
+	return nil
+}
+
+func (d *dummySimulator) PressDown() error {
+	return nil
+}
+
+func (d *dummySimulator) PressHome() error {
+	return nil
+}
+
+func (d *dummySimulator) PressEnd() error {
 	return nil
 }
 

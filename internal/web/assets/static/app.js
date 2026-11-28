@@ -59,6 +59,7 @@
         estimate: $('estimate'),
         preserveFormatting: $('preserve-formatting'),
         smartIndent: $('smart-indent'),
+        smartBrackets: $('smart-brackets'),
         pasteMode: $('paste-mode'),
         jitterMode: $('jitter-mode'),
         jitterControls: $('jitter-controls'),
@@ -214,6 +215,7 @@
             if (saved.focusDelay !== undefined) elements.delayInput.value = saved.focusDelay;
             if (saved.preserveFormatting !== undefined) elements.preserveFormatting.checked = saved.preserveFormatting;
             if (saved.smartIndent !== undefined && elements.smartIndent) elements.smartIndent.checked = saved.smartIndent;
+            if (saved.smartBrackets !== undefined && elements.smartBrackets) elements.smartBrackets.checked = saved.smartBrackets;
             if (saved.pasteMode !== undefined) elements.pasteMode.checked = saved.pasteMode;
             if (saved.jitterMode !== undefined) elements.jitterMode.checked = saved.jitterMode;
             if (saved.jitterLevel !== undefined) currentJitterLevel = saved.jitterLevel;
@@ -229,6 +231,7 @@
                 focusDelay: getDelay(),
                 preserveFormatting: elements.preserveFormatting.checked,
                 smartIndent: elements.smartIndent ? elements.smartIndent.checked : true,
+                smartBrackets: elements.smartBrackets ? elements.smartBrackets.checked : false,
                 pasteMode: elements.pasteMode.checked,
                 jitterMode: elements.jitterMode ? elements.jitterMode.checked : false,
                 jitterLevel: currentJitterLevel,
@@ -413,6 +416,9 @@
                     if (msg.state.smart_indent !== undefined && elements.smartIndent) {
                         elements.smartIndent.checked = msg.state.smart_indent;
                     }
+                    if (msg.state.smart_brackets !== undefined && elements.smartBrackets) {
+                        elements.smartBrackets.checked = msg.state.smart_brackets;
+                    }
                     if (msg.state.paste_mode !== undefined) {
                         elements.pasteMode.checked = msg.state.paste_mode;
                     }
@@ -448,6 +454,7 @@
                 if (msg.focus_delay_sec !== undefined) elements.delayInput.value = msg.focus_delay_sec;
                 if (msg.preserve_formatting !== undefined) elements.preserveFormatting.checked = msg.preserve_formatting;
                 if (msg.smart_indent !== undefined && elements.smartIndent) elements.smartIndent.checked = msg.smart_indent;
+                if (msg.smart_brackets !== undefined && elements.smartBrackets) elements.smartBrackets.checked = msg.smart_brackets;
                 if (msg.paste_mode !== undefined) elements.pasteMode.checked = msg.paste_mode;
                 if (msg.jitter_mode !== undefined && elements.jitterMode) {
                     elements.jitterMode.checked = msg.jitter_mode;
@@ -515,6 +522,7 @@
         const delaySec = getDelay();
         const preserve = elements.preserveFormatting.checked;
         const smart = elements.smartIndent ? elements.smartIndent.checked : true;
+        const smartBrackets = elements.smartBrackets ? elements.smartBrackets.checked : false;
         const paste = elements.pasteMode.checked;
         const jitter = elements.jitterMode ? elements.jitterMode.checked : false;
         const burst = elements.oopsMode ? elements.oopsMode.checked : false;
@@ -526,6 +534,7 @@
             focus_delay_sec: delaySec,
             preserve_formatting: preserve,
             smart_indent: smart,
+            smart_brackets: smartBrackets,
             paste_mode: paste,
             jitter_mode: jitter,
             jitter_level: currentJitterLevel,
@@ -577,6 +586,7 @@
             delay_ms: delayMs,
             preserve_formatting: elements.preserveFormatting.checked,
             smart_indent: elements.smartIndent ? elements.smartIndent.checked : true,
+            smart_brackets: elements.smartBrackets ? elements.smartBrackets.checked : false,
             paste_mode: elements.pasteMode.checked,
             jitter_mode: elements.jitterMode ? elements.jitterMode.checked : false,
             jitter_level: currentJitterLevel,
@@ -810,6 +820,7 @@
 
         elements.preserveFormatting.addEventListener('change', saveSettings);
         if (elements.smartIndent) elements.smartIndent.addEventListener('change', saveSettings);
+        if (elements.smartBrackets) elements.smartBrackets.addEventListener('change', saveSettings);
         if (elements.pasteMode) {
             elements.pasteMode.addEventListener('change', () => {
                 saveSettings();

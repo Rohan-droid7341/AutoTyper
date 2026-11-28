@@ -6,6 +6,10 @@ type KeySimulator interface {
 	PressEnter() error
 	PressTab() error
 	PressBackspace() error
+	PressRight() error
+	PressDown() error
+	PressHome() error
+	PressEnd() error
 	PasteText(text string) error
 	CheckFailsafe() bool
 }
