@@ -14,6 +14,9 @@ var (
 	user32               = syscall.NewLazyDLL("user32.dll")
 	kernel32             = syscall.NewLazyDLL("kernel32.dll")
 	procSendInput        = user32.NewProc("SendInput")
+	procVkKeyScanW       = user32.NewProc("VkKeyScanW")
+	procMapVirtualKeyW   = user32.NewProc("MapVirtualKeyW")
+	procGetKeyState      = user32.NewProc("GetKeyState")
 	procGetCursorPos     = user32.NewProc("GetCursorPos")
 	procGetSystemMetrics = user32.NewProc("GetSystemMetrics")
 	procOpenClipboard    = user32.NewProc("OpenClipboard")
@@ -37,7 +40,9 @@ const (
 	vkBack    = 0x08
 	vkTab     = 0x09
 	vkReturn  = 0x0D
+	vkShift   = 0x10
 	vkControl = 0x11
+	vkCapital = 0x14
 	vkEnd     = 0x23
 	vkHome    = 0x24
 	vkRight   = 0x27
@@ -94,8 +99,59 @@ func sendInputs(inputs []inputStruct) error {
 	return nil
 }
 
+func mapVKToScan(vk uint16) uint16 {
+	scan, _, _ := procMapVirtualKeyW.Call(uintptr(vk), 0)
+	return uint16(scan)
+}
+
 func (w *windowsSimulator) WriteRune(r rune) error {
+	// Prefer real virtual-key + hardware scancode events for BMP characters
+	// mapped on the active keyboard layout so remote desktop tools (e.g.
+	// Getscreen, RDP, VNC) and browser IDEs handle them reliably.
 	if r <= 0xFFFF {
+		ret, _, _ := procVkKeyScanW.Call(uintptr(r))
+		vkRes := int16(ret)
+		if vkRes != -1 {
+			vk := uint16(vkRes & 0xFF)
+			shiftState := uint16(vkRes>>8) & 0xFF
+			if (shiftState & 0x06) == 0 { // No Ctrl/Alt modifiers required
+				needShift := (shiftState & 0x01) != 0
+				if vk >= 'A' && vk <= 'Z' {
+					capState, _, _ := procGetKeyState.Call(uintptr(vkCapital))
+					if (capState & 1) != 0 {
+						needShift = !needShift
+					}
+				}
+
+				scan := mapVKToScan(vk)
+				shiftScan := mapVKToScan(vkShift)
+				var inputs []inputStruct
+				if needShift {
+					inputs = append(inputs, inputStruct{
+						inputType: inputKeyboard,
+						ki:        keybdInput{wVk: vkShift, wScan: shiftScan},
+					})
+				}
+				inputs = append(inputs,
+					inputStruct{
+						inputType: inputKeyboard,
+						ki:        keybdInput{wVk: vk, wScan: scan},
+					},
+					inputStruct{
+						inputType: inputKeyboard,
+						ki:        keybdInput{wVk: vk, wScan: scan, dwFlags: keyeventfKeyUp},
+					},
+				)
+				if needShift {
+					inputs = append(inputs, inputStruct{
+						inputType: inputKeyboard,
+						ki:        keybdInput{wVk: vkShift, wScan: shiftScan, dwFlags: keyeventfKeyUp},
+					})
+				}
+				return sendInputs(inputs)
+			}
+		}
+
 		inputs := []inputStruct{
 			{
 				inputType: inputKeyboard,
@@ -155,14 +211,15 @@ func (w *windowsSimulator) pressKey(vk uint16, extended bool) error {
 	if extended {
 		downFlags = keyeventfExtendedKey
 	}
+	scan := mapVKToScan(vk)
 	inputs := []inputStruct{
 		{
 			inputType: inputKeyboard,
-			ki:        keybdInput{wVk: vk, dwFlags: downFlags},
+			ki:        keybdInput{wVk: vk, wScan: scan, dwFlags: downFlags},
 		},
 		{
 			inputType: inputKeyboard,
-			ki:        keybdInput{wVk: vk, dwFlags: downFlags | keyeventfKeyUp},
+			ki:        keybdInput{wVk: vk, wScan: scan, dwFlags: downFlags | keyeventfKeyUp},
 		},
 	}
 	return sendInputs(inputs)
@@ -205,22 +262,24 @@ func (w *windowsSimulator) PasteText(text string) error {
 	time.Sleep(20 * time.Millisecond)
 
 	// 2. Trigger Ctrl + V
+	ctrlScan := mapVKToScan(vkControl)
+	vScan := mapVKToScan(vkV)
 	inputs := []inputStruct{
 		{
 			inputType: inputKeyboard,
-			ki:        keybdInput{wVk: vkControl},
+			ki:        keybdInput{wVk: vkControl, wScan: ctrlScan},
 		},
 		{
 			inputType: inputKeyboard,
-			ki:        keybdInput{wVk: vkV},
+			ki:        keybdInput{wVk: vkV, wScan: vScan},
 		},
 		{
 			inputType: inputKeyboard,
-			ki:        keybdInput{wVk: vkV, dwFlags: keyeventfKeyUp},
+			ki:        keybdInput{wVk: vkV, wScan: vScan, dwFlags: keyeventfKeyUp},
 		},
 		{
 			inputType: inputKeyboard,
-			ki:        keybdInput{wVk: vkControl, dwFlags: keyeventfKeyUp},
+			ki:        keybdInput{wVk: vkControl, wScan: ctrlScan, dwFlags: keyeventfKeyUp},
 		},
 	}
 	return sendInputs(inputs)
